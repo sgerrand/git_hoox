@@ -34,7 +34,9 @@ jobs:
           restore-keys: |
             mix-${{ runner.os }}-${{ steps.beam.outputs.elixir-version }}-${{ steps.beam.outputs.otp-version }}-
 
-      - run: mix deps.get
+      # --check-locked fails if mix.lock is out of date. A plain `mix deps.get`
+      # can rewrite the file instead.
+      - run: mix deps.get --check-locked
       - run: mix format --check-formatted
       - run: mix credo --strict
       - run: mix compile --warnings-as-errors
