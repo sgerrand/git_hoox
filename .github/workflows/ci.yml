@@ -37,6 +37,7 @@ jobs:
       # --check-locked fails if mix.lock is out of date. A plain `mix deps.get`
       # can rewrite the file instead.
       - run: mix deps.get --check-locked
+      - run: mix hex.audit
       - run: mix format --check-formatted
       - run: mix credo --strict
       - run: mix compile --warnings-as-errors
