@@ -175,8 +175,8 @@ jobs:
         with:
           commits: ${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}
 
-  workflows:
-    name: Workflows
+  lint-github-actions:
+    name: Lint GitHub Actions
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
