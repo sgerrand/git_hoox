@@ -9,7 +9,13 @@
       # Needs arbitre on PATH; without it the hook fails.
       {GitHoox.Hooks.Shell,
        run: "arbitre",
-       files: [".github/workflows/*.yml", ".github/dependabot.yml", ".github/arbitre.yaml"]}
+       files: [
+         ".github/workflows/*.yml",
+         ".github/workflows/*.yaml",
+         ".github/dependabot.yml",
+         ".github/dependabot.yaml",
+         ".github/arbitre.yaml"
+       ]}
     ],
     pre_push: [
       # The suite spins up real temp git repos and takes well over the
