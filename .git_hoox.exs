@@ -4,7 +4,12 @@
       {GitHoox.Hooks.Format, []},
       {GitHoox.Hooks.Credo, strict: true},
       {GitHoox.Hooks.Mix, task: "compile", args: ["--warnings-as-errors"]},
-      {GitHoox.Hooks.Mix, task: "deps.unlock", args: ["--check-unused"]}
+      {GitHoox.Hooks.Mix, task: "deps.unlock", args: ["--check-unused"]},
+      # Checks every workflow, but only when a commit touches one of these files.
+      # Needs arbitre on PATH; without it the hook fails.
+      {GitHoox.Hooks.Shell,
+       run: "arbitre",
+       files: [".github/workflows/*.yml", ".github/dependabot.yml", ".github/arbitre.yaml"]}
     ],
     pre_push: [
       # The suite spins up real temp git repos and takes well over the
