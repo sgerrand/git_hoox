@@ -41,6 +41,15 @@ mix docs                              # ex_doc HTML output to doc/
 All four quality gates (`format --check-formatted`, `credo --strict`,
 `dialyzer`, `test`) must pass before committing. CI enforces them.
 
+CI also checks the GitHub Actions workflows with
+[arbitre](https://github.com/jdx/arbitre), set up in `.github/arbitre.yaml`. The
+pre-commit hook runs it when a commit touches a workflow. To install it:
+
+```sh
+brew tap jdx/arbitre https://github.com/jdx/arbitre
+brew install --cask jdx/arbitre/arbitre
+```
+
 ## Architecture
 
 The runtime path on a real commit:

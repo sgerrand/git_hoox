@@ -1,0 +1,2 @@
+# Check for mistakes only. Leaves out the stricter security and policy rules.
+profile: correctness
