@@ -480,8 +480,9 @@ Documentation is published to [HexDocs](https://hexdocs.pm/git_hoox).
 ## Development
 
 The pre-commit hooks for this repository check its GitHub Actions workflows with
-[arbitre](https://github.com/jdx/arbitre). Install it before you change a
-workflow:
+[arbitre](https://github.com/jdx/arbitre). The check runs when a commit touches
+`.github`, or an `action.yml` or `action.yaml` file in any directory. Install it
+before you change one of these files:
 
 ```sh
 brew tap jdx/arbitre https://github.com/jdx/arbitre

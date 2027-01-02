@@ -5,17 +5,11 @@
       {GitHoox.Hooks.Credo, strict: true},
       {GitHoox.Hooks.Mix, task: "compile", args: ["--warnings-as-errors"]},
       {GitHoox.Hooks.Mix, task: "deps.unlock", args: ["--check-unused"]},
-      # Checks every workflow, but only when a commit touches one of these files.
-      # Needs arbitre on PATH; without it the hook fails.
+      # GitHub Actions lint. Checks the whole repository, but only when a commit
+      # touches one of these files. An action can live in any directory. Needs
+      # arbitre on PATH; without it the hook fails.
       {GitHoox.Hooks.Shell,
-       run: "arbitre",
-       files: [
-         ".github/workflows/*.yml",
-         ".github/workflows/*.yaml",
-         ".github/dependabot.yml",
-         ".github/dependabot.yaml",
-         ".github/arbitre.yaml"
-       ]}
+       run: "arbitre", files: [".github/**", "**/action.yml", "**/action.yaml"]}
     ],
     pre_push: [
       # The suite spins up real temp git repos and takes well over the
