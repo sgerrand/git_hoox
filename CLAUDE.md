@@ -43,7 +43,8 @@ All four quality gates (`format --check-formatted`, `credo --strict`,
 
 CI also checks the GitHub Actions workflows with
 [arbitre](https://github.com/jdx/arbitre), set up in `.github/arbitre.yaml`. The
-pre-commit hook runs it when a commit touches a workflow. To install it:
+pre-commit hook runs it when a commit touches `.github`, or an `action.yml` or
+`action.yaml` file in any directory. To install it:
 
 ```sh
 brew tap jdx/arbitre https://github.com/jdx/arbitre
