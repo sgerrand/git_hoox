@@ -5,6 +5,21 @@ defmodule GitHoox.GitStagesTest do
 
   defp in_repo(dir, fun), do: File.cd!(dir, fun)
 
+  # One commit on the `public` remote, then two that only `private` has.
+  # Returns the pre-push stdin line for pushing them to `public`.
+  defp pushed_elsewhere(dir, remote_sha) do
+    for name <- ~w(base one two) do
+      write(dir, "lib/#{name}.ex", "x\n")
+      stage(dir, ["lib/#{name}.ex"])
+      commit(dir, "add #{name}")
+      if name == "base", do: sh!(dir, ["update-ref", "refs/remotes/public/main", "HEAD"])
+    end
+
+    sh!(dir, ["update-ref", "refs/remotes/private/main", "HEAD"])
+    sha = String.trim(sh!(dir, ["rev-parse", "HEAD"]))
+    "refs/heads/new #{sha} refs/heads/new #{remote_sha.(sha)}\n"
+  end
+
   describe "files_in_head/0" do
     test "lists files touched by HEAD", %{repo: dir} do
       write(dir, "lib/foo.ex", "x\n")
@@ -53,7 +68,7 @@ defmodule GitHoox.GitStagesTest do
     end
   end
 
-  describe "push_files/1" do
+  describe "push_files/2" do
     test "nil and empty string short-circuit to []" do
       assert {:ok, []} = Git.push_files(nil)
       assert {:ok, []} = Git.push_files("")
@@ -118,7 +133,7 @@ defmodule GitHoox.GitStagesTest do
       end)
     end
 
-    test "remote sha absent from the object store falls back to the tip listing", %{repo: dir} do
+    test "remote sha absent from the object store is scanned like a new branch", %{repo: dir} do
       write(dir, "lib/a.ex", "a\n")
       stage(dir, ["lib/a.ex"])
       commit(dir, "a")
@@ -178,7 +193,7 @@ defmodule GitHoox.GitStagesTest do
       end)
     end
 
-    test "commits already on a remote-tracking ref are excluded", %{repo: dir} do
+    test "commits already on the target remote are excluded", %{repo: dir} do
       write(dir, "lib/pushed.ex", "p\n")
       stage(dir, ["lib/pushed.ex"])
       commit(dir, "already pushed")
@@ -193,7 +208,7 @@ defmodule GitHoox.GitStagesTest do
       line = "refs/heads/main #{sha} refs/heads/main #{zero}\n"
 
       in_repo(dir, fn ->
-        assert {:ok, files} = Git.push_files(line)
+        assert {:ok, files} = Git.push_files(line, "origin")
         assert "lib/fresh.ex" in files
         refute "lib/pushed.ex" in files
       end)
@@ -223,7 +238,38 @@ defmodule GitHoox.GitStagesTest do
       line = "refs/heads/main #{sha} refs/heads/main #{zero}\n"
 
       in_repo(dir, fn ->
-        assert {:ok, ["lib/merge_only.ex"]} = Git.push_files(line)
+        assert {:ok, ["lib/merge_only.ex"]} = Git.push_files(line, "origin")
+      end)
+    end
+
+    test "commits only on another remote are listed", %{repo: dir} do
+      line = pushed_elsewhere(dir, &String.duplicate("0", String.length(&1)))
+
+      in_repo(dir, fn ->
+        assert {:ok, files} = Git.push_files(line, "public")
+        assert Enum.sort(files) == ["lib/one.ex", "lib/two.ex"]
+      end)
+    end
+
+    test "an unfetched remote sha still lists commits only on another remote", %{repo: dir} do
+      line = pushed_elsewhere(dir, fn _sha -> String.duplicate("b", 40) end)
+
+      in_repo(dir, fn ->
+        assert {:ok, files} = Git.push_files(line, "public")
+        assert Enum.sort(files) == ["lib/one.ex", "lib/two.ex"]
+      end)
+    end
+
+    test "a URL or missing remote excludes nothing", %{repo: dir} do
+      line = pushed_elsewhere(dir, &String.duplicate("0", String.length(&1)))
+
+      in_repo(dir, fn ->
+        for remote <- ["git@example.com:x/y.git", "https://example.com/x/y.git", "", nil] do
+          assert {:ok, files} = Git.push_files(line, remote)
+          assert "lib/base.ex" in files
+          assert "lib/one.ex" in files
+          assert "lib/two.ex" in files
+        end
       end)
     end
 

@@ -19,7 +19,8 @@ defmodule GitHoox.Runner do
   Run all hooks configured for `stage`.
 
   `args` are the positional arguments the git shim received (e.g. the
-  commit message file path for `commit_msg`). `stdin` is the raw input
+  commit message file path for `commit_msg`, or the remote name for
+  `pre_push`). `stdin` is the raw input
   passed to the shim, used for `pre_push`.
   """
   @spec run(GitHoox.stage(), [String.t()], String.t() | nil) ::
@@ -78,7 +79,7 @@ defmodule GitHoox.Runner do
   defp resolve_files(:post_checkout, [from, to | _], _), do: Git.diff_files(from, to)
   defp resolve_files(:post_checkout, _, _), do: {:error, {:missing_args, :post_checkout}}
   defp resolve_files(:pre_rebase, _args, _stdin), do: {:ok, []}
-  defp resolve_files(:pre_push, _args, stdin), do: Git.push_files(stdin)
+  defp resolve_files(:pre_push, args, stdin), do: Git.push_files(stdin, List.first(args))
   defp resolve_files(_other, _args, _stdin), do: Git.all_files()
 
   defp filter_skipped(entries, skip_env) do

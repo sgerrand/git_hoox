@@ -217,4 +217,29 @@ defmodule GitHoox.RunnerStagesTest do
     captured = TestHooks.RecordFiles.captured()
     assert "lib/bar.ex" in captured
   end
+
+  test "pre_push leaves out only commits the named remote has", %{repo: dir} do
+    write(dir, "lib/foo.ex", "x\n")
+    stage(dir, ["lib/foo.ex"])
+    commit(dir, "add foo")
+    sh!(dir, ["update-ref", "refs/remotes/public/main", "HEAD"])
+
+    write(dir, "lib/bar.ex", "y\n")
+    stage(dir, ["lib/bar.ex"])
+    commit(dir, "add bar")
+    sh!(dir, ["update-ref", "refs/remotes/private/main", "HEAD"])
+    sha = sh!(dir, ["rev-parse", "HEAD"]) |> String.trim()
+
+    stdin = "refs/heads/new #{sha} refs/heads/new #{String.duplicate("0", 40)}\n"
+
+    write_config(dir, """
+    %{hooks: [pre_push: [{GitHoox.TestHooks.RecordFiles, []}]]}
+    """)
+
+    in_repo(dir, fn ->
+      assert :ok = Runner.run(:pre_push, ["public", "git@x:y.git"], stdin)
+    end)
+
+    assert ["lib/bar.ex"] = TestHooks.RecordFiles.captured()
+  end
 end

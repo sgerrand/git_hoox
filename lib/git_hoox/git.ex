@@ -90,33 +90,34 @@ defmodule GitHoox.Git do
   Stdin format per `githooks(5)`:
   `<local_ref> <local_sha> <remote_ref> <remote_sha>` per line.
 
+  `remote` is the name of the remote being pushed to, which git gives the
+  hook as its first argument. It is a URL when the push names no remote.
+
   For a ref the remote already has, this is the diff across the pushed
   range. Otherwise it is the union of the files touched by every commit
-  reachable from the local sha but not from any remote-tracking ref. Git
-  does not tell the hook what the remote actually holds, so that
-  approximation has two known edges:
+  reachable from the local sha but not from the tracking refs of `remote`.
+  Commits found only on some other remote are still listed, because they
+  are new to this one.
 
-    * With no `refs/remotes` at all — a first publish — there is nothing
-      to exclude and the whole history's files are listed. Correct in the
-      sense that every commit really is being pushed, but it means hooks
-      run over the whole tree on that one push.
-    * Commits already reachable from some *other* remote-tracking ref are
-      excluded, so pushing a new branch to a fork whose base lives on
-      `origin` scans less than the full set.
+  Tracking refs are only a local record of what the remote holds, so the
+  result can differ from what is really pushed:
 
-  The first errs toward scanning too much. The second scans too little,
-  but only for commits that already exist on another remote, and it is
-  still a strict improvement on scanning just the tip.
+    * With no tracking refs for `remote` (a first push, a push to a URL, or
+      `nil`) nothing is excluded. The files of the whole history are listed.
+    * With out-of-date tracking refs, such as for a branch since deleted on
+      the remote, commits the remote no longer holds can be left out.
   """
-  @spec push_files(String.t() | nil) :: {:ok, [GitHoox.path()]} | git_error()
-  def push_files(nil), do: {:ok, []}
-  def push_files(""), do: {:ok, []}
+  @spec push_files(String.t() | nil, String.t() | nil) ::
+          {:ok, [GitHoox.path()]} | git_error()
+  def push_files(stdin, remote \\ nil)
+  def push_files(nil, _remote), do: {:ok, []}
+  def push_files("", _remote), do: {:ok, []}
 
-  def push_files(stdin) when is_binary(stdin) do
+  def push_files(stdin, remote) when is_binary(stdin) do
     stdin
     |> String.split("\n", trim: true)
     |> Enum.reduce_while({:ok, []}, fn line, {:ok, acc} ->
-      case push_ref_files(line) do
+      case push_ref_files(line, remote) do
         {:ok, files} -> {:cont, {:ok, [files | acc]}}
         err -> {:halt, err}
       end
@@ -127,10 +128,10 @@ defmodule GitHoox.Git do
     end
   end
 
-  defp push_ref_files(line) do
+  defp push_ref_files(line, remote) do
     case String.split(line, " ", trim: true) do
       [_local_ref, local_sha, _remote_ref, remote_sha] ->
-        push_kind(local_sha, remote_sha) |> push_files_for(local_sha, remote_sha)
+        push_kind(local_sha, remote_sha) |> push_files_for(local_sha, remote_sha, remote)
 
       _ ->
         {:ok, []}
@@ -146,32 +147,38 @@ defmodule GitHoox.Git do
   end
 
   # Deleting a remote ref pushes no content — nothing to scan.
-  defp push_files_for(:delete, _local, _remote), do: {:ok, []}
+  defp push_files_for(:delete, _local_sha, _remote_sha, _remote), do: {:ok, []}
 
   # `git show` on the tip lists only that one commit's files: a branch with
   # N commits would be scanned as though it were one, and a clean merge tip
   # scans nothing at all, its condensed combined diff being empty. Walk
-  # every commit not already reachable from a remote-tracking ref instead
-  # and take the union. `-c` keeps merge commits from dropping out, and is
+  # every commit not already on the remote being pushed to instead and take
+  # the union. `-c` keeps merge commits from dropping out, and is
   # used rather than `--diff-merges=combined`, which needs git >= 2.31.
-  defp push_files_for(:create, local, _remote) do
-    run_split(["log", "-c", "--format=", "--name-only", "-z", local, "--not", "--remotes"])
+  defp push_files_for(:create, local_sha, _remote_sha, remote) do
+    run_split(["log", "-c", "--format=", "--name-only", "-z", local_sha | already_on(remote)])
   end
 
   # The remote sha comes from the remote's advertised refs, not from our
   # object store, so it is routinely an object we do not hold: a branch
   # that moved upstream since the last fetch, a shallow or partial clone,
   # or a push to an unrelated fork all hand us a sha `git diff` cannot
-  # resolve. Scan the tip like a new ref in that case rather than failing
+  # resolve. Scan it like a new ref in that case rather than failing
   # the push — git's own non-fast-forward error is the one the user needs
   # to see, and aborting here would hide it.
-  defp push_files_for(:update, local, remote) do
-    if have_object?(remote) do
-      run_split(["diff", "--name-only", "-z", "#{remote}..#{local}"])
+  defp push_files_for(:update, local_sha, remote_sha, remote) do
+    if have_object?(remote_sha) do
+      run_split(["diff", "--name-only", "-z", "#{remote_sha}..#{local_sha}"])
     else
-      push_files_for(:create, local, remote)
+      push_files_for(:create, local_sha, remote_sha, remote)
     end
   end
+
+  # Scoped to one remote: a bare `--remotes` would also leave out commits
+  # that only another remote holds, and they would be pushed unscanned. A
+  # URL matches no tracking refs, so nothing is left out.
+  defp already_on(remote) when remote in [nil, ""], do: []
+  defp already_on(remote), do: ["--not", "--remotes=#{remote}"]
 
   defp have_object?(sha), do: match?({:ok, _}, cmd(["cat-file", "-e", sha]))
 
